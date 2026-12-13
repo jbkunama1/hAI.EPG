@@ -1,0 +1,18 @@
+services:
+  hai-epg:
+    build: .
+    # image: ghcr.io/jbkunama1/hai.epg:latest   # nach CI-Build
+    container_name: hai-epg
+    restart: unless-stopped
+    ports: ["8080:8080"]
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      ALLOWED_USER_IDS: ${ALLOWED_USER_IDS}
+      WEB_TOKEN: ${WEB_TOKEN}
+      REFRESH_HOURS: "6"
+      # Eigene Quelle zuerst, dann Alternativen: Name|URL;Name|URL
+      EPG_SOURCES: ${EPG_SOURCES:-EPGShare DE|https://epgshare01.online/epgshare01/epg_ripper_DE1.xml.gz;EPG.PW DE|https://epg.pw/xmltv/epg_DE.xml.gz}
+      DEFAULT_FAVORITES: "Das Erste,ZDF,RTL,SAT.1,ProSieben,VOX,arte,3sat"
+    volumes: ["hai-epg-data:/data"]
+volumes:
+  hai-epg-data:
