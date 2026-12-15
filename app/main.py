@@ -1,0 +1,87 @@
+import asyncio, logging, threading
+from contextlib import asynccontextmanager
+from datetime import datetime
+from fastapi import FastAPI, Depends, HTTPException, Header, Query
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from . import config, db, epg
+
+logging.basicConfig(level=logging.INFO)
+bot_app = None
+
+async def refresher():
+    while True:
+        await asyncio.to_thread(epg.refresh_all)
+        await asyncio.sleep(config.REFRESH_HOURS * 3600)
+
+@asynccontextmanager
+async def lifespan(app):
+    global bot_app
+    db.conn()
+    tasks = [asyncio.create_task(refresher())]
+    if config.BOT_TOKEN:
+        from . import bot
+        bot_app = bot.build(); await bot_app.initialize(); await bot_app.start()
+        await bot_app.updater.start_polling()
+    yield
+    for t in tasks: t.cancel()
+    if bot_app:
+        await bot_app.updater.stop(); await bot_app.stop(); await bot_app.shutdown()
+
+app = FastAPI(title="hAI.EPG", lifespan=lifespan)
+
+def auth(authorization: str = Header(default=""), token: str = Query(default="")):
+    if config.WEB_TOKEN and config.WEB_TOKEN not in (authorization.removeprefix("Bearer ").strip(), token):
+        raise HTTPException(401, "Token fehlt oder falsch")
+
+def ts_param(when: str):
+    now = int(datetime.now(epg.TZ).timestamp())
+    if when in ("now", ""): return now
+    if when in ("2015", "20:15"): return epg.today_at(20, 15)
+    if when in ("2215", "22:15"): return epg.today_at(22, 15)
+    ts = epg.parse_when(when.replace("T", " "))
+    if not ts: raise HTTPException(400, "Zeitformat: now | 2015 | 2215 | HH:MM | TT.MM. HH:MM")
+    return ts
+
+def item(r, ts):
+    cur, nxt = epg.at(r["key"], ts)
+    f = lambda p: p and {"start": p["start"], "stop": p["stop"], "title": p["title"], "sub": p["sub"], "desc": p["descr"], "source": p["source"]}
+    return {"key": r["key"], "name": r["name"], "current": f(cur), "next": f(nxt)}
+
+@app.get("/health")
+def health(): return {"ok": True, "imports": epg.status()}
+
+@app.get("/api/program", dependencies=[Depends(auth)])
+def program(when: str = "now", channel: str = ""):
+    ts = ts_param(when)
+    rows = epg.find_channels(channel) if channel else epg.favorites()
+    return {"ts": ts, "label": epg.hm(ts), "items": [item(r, ts) for r in rows[:30]]}
+
+@app.get("/api/channels", dependencies=[Depends(auth)])
+def channels(q: str = ""):
+    fav = {r["key"] for r in epg.favorites()}
+    rows = epg.find_channels(q) if q else epg.channels()
+    return [{"key": r["key"], "name": r["name"], "favorite": r["key"] in fav} for r in rows]
+
+@app.get("/api/favorites", dependencies=[Depends(auth)])
+def favs(): return [{"key": r["key"], "name": r["name"]} for r in epg.favorites()]
+
+@app.post("/api/favorites/{key}", dependencies=[Depends(auth)])
+def fav_add(key: str): epg.add_favorite(key); return {"ok": True}
+
+@app.delete("/api/favorites/{key}", dependencies=[Depends(auth)])
+def fav_del(key: str): epg.del_favorite(key); return {"ok": True}
+
+@app.post("/api/favorites/{key}/move", dependencies=[Depends(auth)])
+def fav_move(key: str, delta: int): epg.move_favorite(key, -1 if delta < 0 else 1); return {"ok": True}
+
+@app.get("/api/status", dependencies=[Depends(auth)])
+def st(): return epg.status()
+
+@app.post("/api/refresh", dependencies=[Depends(auth)])
+def refresh():
+    threading.Thread(target=epg.refresh_all, daemon=True).start(); return {"started": True}
+
+@app.get("/")
+def index(): return FileResponse("app/static/index.html")
+app.mount("/static", StaticFiles(directory="app/static"), name="static")
