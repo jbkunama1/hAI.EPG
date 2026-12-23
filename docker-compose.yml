@@ -10,8 +10,24 @@ services:
       ALLOWED_USER_IDS: ${ALLOWED_USER_IDS}
       WEB_TOKEN: ${WEB_TOKEN}
       REFRESH_HOURS: "6"
-      # Eigene Quelle zuerst, dann Alternativen: Name|URL;Name|URL
-      EPG_SOURCES: ${EPG_SOURCES:-EPGShare DE|https://epgshare01.online/epgshare01/epg_ripper_DE1.xml.gz;EPG.PW DE|https://epg.pw/xmltv/epg_DE.xml.gz}
+      # Bis zu 10 Quellen; eigene stehen vor den Standardquellen (xmltv.ch, EPGShare DE, EPG.PW DE).
+      # Format: Name|URL oder nur URL. EPG_USE_DEFAULTS=0 schaltet die Standardquellen ab.
+      EPG_USE_DEFAULTS: ${EPG_USE_DEFAULTS:-1}
+      EPG_SOURCES: ${EPG_SOURCES:-}
+      EPG_SOURCE_1: ${EPG_SOURCE_1:-}
+      EPG_SOURCE_2: ${EPG_SOURCE_2:-}
+      EPG_SOURCE_3: ${EPG_SOURCE_3:-}
+      EPG_SOURCE_4: ${EPG_SOURCE_4:-}
+      EPG_SOURCE_5: ${EPG_SOURCE_5:-}
+      EPG_SOURCE_6: ${EPG_SOURCE_6:-}
+      EPG_SOURCE_7: ${EPG_SOURCE_7:-}
+      EPG_SOURCE_8: ${EPG_SOURCE_8:-}
+      EPG_SOURCE_9: ${EPG_SOURCE_9:-}
+      EPG_SOURCE_10: ${EPG_SOURCE_10:-}
+      # Zusatzinfos (optional)
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+      TMDB_READ_TOKEN: ${TMDB_READ_TOKEN:-}
+      TMDB_LANGUAGE: ${TMDB_LANGUAGE:-de-DE}
       DEFAULT_FAVORITES: "Das Erste,ZDF,RTL,SAT.1,ProSieben,VOX,arte,3sat"
     volumes: ["hai-epg-data:/data"]
 volumes:

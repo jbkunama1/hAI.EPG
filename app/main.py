@@ -4,13 +4,15 @@ from datetime import datetime
 from fastapi import FastAPI, Depends, HTTPException, Header, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from . import config, db, epg
+from urllib.parse import urlparse
+from . import config, db, epg, info
 
 logging.basicConfig(level=logging.INFO)
 bot_app = None
 
 async def refresher():
     while True:
+        db.prune([n for n, _ in config.SOURCES])
         await asyncio.to_thread(epg.refresh_all)
         await asyncio.sleep(config.REFRESH_HOURS * 3600)
 
@@ -20,8 +22,8 @@ async def lifespan(app):
     db.conn()
     tasks = [asyncio.create_task(refresher())]
     if config.BOT_TOKEN:
-        from . import bot
-        bot_app = bot.build(); await bot_app.initialize(); await bot_app.start()
+        from . import bot, bot_info
+        bot_app = bot.build(); bot_info.register(bot_app); await bot_app.initialize(); await bot_app.start()
         await bot_app.updater.start_polling()
     yield
     for t in tasks: t.cancel()
@@ -77,6 +79,15 @@ def fav_move(key: str, delta: int): epg.move_favorite(key, -1 if delta < 0 else 
 
 @app.get("/api/status", dependencies=[Depends(auth)])
 def st(): return epg.status()
+
+@app.get("/api/info", dependencies=[Depends(auth)])
+def api_info(title: str):
+    return {"enabled": info.enabled(), "info": info.lookup(title) if info.enabled() else None}
+
+@app.get("/api/sources", dependencies=[Depends(auth)])
+def sources():
+    st = {s["source"]: s for s in epg.status()}
+    return [{"name": n, "host": urlparse(u).hostname, "status": st.get(n)} for n, u in config.SOURCES]
 
 @app.post("/api/refresh", dependencies=[Depends(auth)])
 def refresh():

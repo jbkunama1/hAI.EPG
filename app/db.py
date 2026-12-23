@@ -17,6 +17,7 @@ def conn():
         CREATE TABLE IF NOT EXISTS favorites(key TEXT PRIMARY KEY, pos INT);
         CREATE TABLE IF NOT EXISTS imports(source TEXT PRIMARY KEY, ts INT, channels INT,
             programmes INT, first INT, last INT, error TEXT);
+        CREATE TABLE IF NOT EXISTS info_cache(k TEXT PRIMARY KEY, data TEXT, ts INT);
         ''')
     return _conn
 
@@ -26,3 +27,11 @@ def q(sql, args=()):
 def x(sql, args=()):
     with _lock:
         c = conn().execute(sql, args); conn().commit(); return c
+
+def prune(names):
+    ph = ",".join("?" * len(names)) or "''"
+    with _lock:
+        c = conn()
+        for t in ("programmes", "channels", "imports"):
+            c.execute(f"DELETE FROM {t} WHERE source NOT IN ({ph})", list(names))
+        c.commit()

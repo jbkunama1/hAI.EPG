@@ -6,24 +6,28 @@ body{font-family:system-ui,sans-serif;margin:0;background:#12141a;color:#e8eaf0}
 header{position:sticky;top:0;background:#171a22;border-bottom:1px solid var(--b);padding:8px}
 nav,.bar{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
 button,input{background:#222735;color:inherit;border:1px solid var(--b);border-radius:8px;padding:9px 12px;font-size:15px}
-button.on{background:#3b5bdb}main{padding:10px;max-width:800px;margin:auto}
+button.on{background:#3b5bdb}button.sm{padding:3px 9px;font-size:13px;margin-top:6px}main{padding:10px;max-width:800px;margin:auto}
 .card{border:1px solid var(--b);border-radius:10px;padding:10px;margin:8px 0;background:#181b24}
 .n{font-weight:700}.m{opacity:.7;font-size:13px}.d{font-size:13px;opacity:.85;margin-top:4px}
 </style></head><body>
 <header><nav id="tabs"></nav><div class="bar" id="bar"></div></header><main id="v"></main>
+<footer class="m" style="text-align:center;padding:14px">Zusatzinfos: TMDB – dieses Produkt nutzt die TMDB-API, ist aber nicht von TMDB zertifiziert.</footer>
 <script>
 const T=new URLSearchParams(location.search).get('token')||localStorage.tok||'';if(T)localStorage.tok=T;
 const H=T?{Authorization:'Bearer '+T}:{};let tab='prog',when='now',q='';
 const api=(p,o={})=>fetch(p,{headers:H,...o}).then(r=>r.ok?r.json():Promise.reject(r.status));
 const hm=t=>new Date(t*1000).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Berlin'});
-const esc=s=>(s||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const esc=s=>(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const $=id=>document.getElementById(id);
-function tabs(){$('tabs').innerHTML=[['prog','Programm'],['ch','Sender'],['fav','Favoriten'],['st','Status']]
+function tabs(){$('tabs').innerHTML=[['prog','Programm'],['ch','Sender'],['fav','Favoriten'],['st','Quellen']]
  .map(([k,l])=>`<button class="${tab==k?'on':''}" onclick="tab='${k}';go()">${l}</button>`).join('')}
 async function go(){tabs();$('bar').innerHTML='';try{await({prog,ch,fav,st}[tab])()}catch(e){$('v').innerHTML='Fehler: '+e}}
 function card(i){const c=i.current,n=i.next;return `<div class="card"><div class="n">${esc(i.name)}</div>`+
- (c?`<div>${hm(c.start)}–${hm(c.stop)} · ${esc(c.title)}${c.sub?' – '+esc(c.sub):''}</div><div class="d">${esc((c.desc||'').slice(0,260))}</div>`:'<div class="m">Keine Daten</div>')+
+ (c?`<div>${hm(c.start)}–${hm(c.stop)} · ${esc(c.title)}${c.sub?' – '+esc(c.sub):''}</div><div class="d">${esc((c.desc||'').slice(0,260))}</div><button class="sm" data-t="${esc(c.title)}" onclick="inf(this)">Info</button><div></div>`:'<div class="m">Keine Daten</div>')+
  (n?`<div class="m">Danach ${hm(n.start)} · ${esc(n.title)}</div>`:'')+`</div>`}
+async function inf(b){const o=b.nextElementSibling;o.textContent='…';try{const r=await api('/api/info?title='+encodeURIComponent(b.dataset.t));
+ if(!r.enabled){o.textContent='TMDB nicht konfiguriert';return}
+ const i=r.info;o.innerHTML=i?`<div class="d">${i.poster?`<img src="${esc(i.poster)}" width="90" style="float:left;margin:0 8px 4px 0;border-radius:6px">`:''}<b>${esc(i.title)}</b> ${esc(i.year)} · ⭐ ${i.rating}<br>${esc(i.overview)}<br><a href="${esc(i.url)}" target="_blank" rel="noopener" style="color:#8ab4ff">TMDB</a></div>`:'Keine Infos gefunden'}catch(e){o.textContent='Fehler '+e}}
 async function prog(){
  $('bar').innerHTML=[['now','Jetzt'],['2015','20:15'],['2215','22:15']].map(([k,l])=>`<button class="${when==k?'on':''}" onclick="when='${k}';go()">${l}</button>`).join('')+
  `<input id="t" placeholder="21:30 oder 17.12. 20:15" size="18"><button onclick="when=$('t').value||'now';go()">Los</button><input id="s" placeholder="Sender" value="${esc(q)}"><button onclick="q=$('s').value;go()">Suchen</button>`;
@@ -36,7 +40,7 @@ async function tg(k,f){await api('/api/favorites/'+k,{method:f?'DELETE':'POST'})
 async function fav(){const d=await api('/api/favorites');
  $('v').innerHTML=d.map(c=>`<div class="card">${esc(c.name)} <button onclick="mv('${c.key}',-1)">↑</button><button onclick="mv('${c.key}',1)">↓</button><button onclick="tg('${c.key}',true)">✖</button></div>`).join('')||'Keine Favoriten.'}
 async function mv(k,d){await api(`/api/favorites/${k}/move?delta=${d}`,{method:'POST'});go()}
-async function st(){const d=await api('/api/status');$('bar').innerHTML='<button onclick="api(\'/api/refresh\',{method:\'POST\'}).then(()=>setTimeout(go,4000))">Jetzt aktualisieren</button>';
- $('v').innerHTML=d.map(s=>`<div class="card"><div class="n">${esc(s.source)}</div>`+(s.error?`<div>❌ ${esc(s.error)}</div>`:`<div>${s.channels} Sender · ${s.programmes} Sendungen</div><div class="m">${hm(s.first)}–${hm(s.last)}</div>`)+`<div class="m">Stand ${new Date(s.ts*1000).toLocaleString('de-DE')}</div></div>`).join('')||'Noch kein Import.'}
+async function st(){const d=await api('/api/sources');$('bar').innerHTML='<button onclick="api(\'/api/refresh\',{method:\'POST\'}).then(()=>setTimeout(go,4000))">Jetzt aktualisieren</button>';
+ $('v').innerHTML=d.map((x,n)=>{const s=x.status;return `<div class="card"><div class="n">${n+1}. ${esc(x.name)}</div><div class="m">${esc(x.host)}</div>`+(!s?'<div>Noch kein Import</div>':s.error?`<div>❌ ${esc(s.error)}</div>`:`<div>${s.channels} Sender · ${s.programmes} Sendungen</div><div class="m">${hm(s.first)}–${hm(s.last)} · Stand ${new Date(s.ts*1000).toLocaleString('de-DE')}</div>`)+`</div>`}).join('')||'Keine Quellen.'}
 go();
 </script></body></html>
