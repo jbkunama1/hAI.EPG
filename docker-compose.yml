@@ -4,7 +4,8 @@ services:
     # image: ghcr.io/jbkunama1/hai.epg:latest   # nach CI-Build
     container_name: hai-epg
     restart: unless-stopped
-    ports: ["8080:8080"]
+    ports: ["8082:8080"]   # extern 8082 -> intern 8080
+    networks: [highfishNetwork]
     environment:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
       ALLOWED_USER_IDS: ${ALLOWED_USER_IDS}
@@ -30,5 +31,9 @@ services:
       TMDB_LANGUAGE: ${TMDB_LANGUAGE:-de-DE}
       DEFAULT_FAVORITES: "Das Erste,ZDF,RTL,SAT.1,ProSieben,VOX,arte,3sat"
     volumes: ["hai-epg-data:/data"]
+networks:
+  highfishNetwork:
+    external: true   # muss bereits existieren: docker network create highfishNetwork
+    name: highfishNetwork
 volumes:
   hai-epg-data:

@@ -4,8 +4,9 @@ Docker-Container mit Weboberfläche und Telegram-Bot: XMLTV-EPG einlesen, Favori
 
 ## Start
 1. `.env.example` nach `.env` kopieren; Bot-Token, eigene Telegram-ID und `WEB_TOKEN` setzen.
-2. `docker compose up -d --build` (oder als Stack in Portainer).
-3. Web: `http://HOST:8080/?token=WEB_TOKEN` · Health: `/health`
+2. Docker-Netzwerk `highfishNetwork` muss existieren (`docker network create highfishNetwork`).
+3. `docker compose up -d --build` (oder als Stack in Portainer).
+4. Web: `http://HOST:8082/?token=WEB_TOKEN` · Health: `/health` (Port extern 8082, intern 8080)
 
 ## Befehle
 `/jetzt [sender]` `/2015 [sender]` `/2215 [sender]` `/zeit 21:30 [sender]` `/zeit 17.12. 20:15 [sender]`
