@@ -3,10 +3,16 @@ Docker-Container mit Weboberfläche und Telegram-Bot: XMLTV-EPG einlesen, Favori
 (jetzt / 20:15 / 22:15 / freie Zeit), Einzelsender per Befehl (`/jetzt zdf`).
 
 ## Start
-1. `.env.example` nach `.env` kopieren; Bot-Token, eigene Telegram-ID und `WEB_TOKEN` setzen.
+1. `.env.example` nach `.env` kopieren; Bot-Token, eigene Telegram-ID und `WEB_TOKEN` (= Web-Passwort) setzen.
 2. Docker-Netzwerk `highfishNetwork` muss existieren (`docker network create highfishNetwork`).
-3. `docker compose up -d --build` (oder als Stack in Portainer).
-4. Web: `http://HOST:8082/?token=WEB_TOKEN` · Health: `/health` (Port extern 8082, intern 8080)
+3. `docker compose up -d` (Image aus GHCR) oder lokal bauen (siehe Compose-Datei).
+4. Web: `http://HOST:8082/` – Anmeldung mit dem Passwort aus `WEB_TOKEN` · Health: `/health` (extern 8082, intern 8080)
+
+## Anmeldung (Web)
+Login-Seite mit Passwort, danach Sitzungs-Cookie (HttpOnly, SameSite=Strict, 30 Tage; Secure hinter HTTPS-Proxy).
+Nach 5 falschen Versuchen sperrt der Login für 60 Sekunden. Ein neues Passwort beendet alle Sitzungen.
+Für Skripte funktioniert weiter `Authorization: Bearer <WEB_TOKEN>`. Ein Token in der URL wird nicht mehr akzeptiert.
+Ohne Reverse-Proxy mit HTTPS wird das Passwort im Heimnetz unverschlüsselt übertragen.
 
 ## Befehle
 `/jetzt [sender]` `/2015 [sender]` `/2215 [sender]` `/zeit 21:30 [sender]` `/zeit 17.12. 20:15 [sender]`
@@ -28,7 +34,7 @@ Datenbank gelöscht.
 
 Sender werden über den normalisierten Namen zusammengeführt (Aliase in `config.py`); je Sender gewinnt die
 Quelle mit der höchsten Priorität, die zum Zeitpunkt Daten hat. Programmdaten werden nicht öffentlich
-ausgeliefert – Web nur mit Token betreiben.
+ausgeliefert.
 
 ## Zusatzinfos (TMDB)
 `TMDB_API_KEY` (v3) oder `TMDB_READ_TOKEN` (v4) setzen. Dann liefern `/info [sender]` im Bot und der Info-Button

@@ -13,15 +13,18 @@ button.on{background:#3b5bdb}button.sm{padding:3px 9px;font-size:13px;margin-top
 <header><nav id="tabs"></nav><div class="bar" id="bar"></div></header><main id="v"></main>
 <footer class="m" style="text-align:center;padding:14px">Zusatzinfos: TMDB – dieses Produkt nutzt die TMDB-API, ist aber nicht von TMDB zertifiziert.</footer>
 <script>
-const T=new URLSearchParams(location.search).get('token')||localStorage.tok||'';if(T)localStorage.tok=T;
-const H=T?{Authorization:'Bearer '+T}:{};let tab='prog',when='now',q='';
-const api=(p,o={})=>fetch(p,{headers:H,...o}).then(r=>r.ok?r.json():Promise.reject(r.status));
+const $=id=>document.getElementById(id);let tab='prog',when='now',q='',LR=true;
+const api=(p,o={})=>fetch(p,o).then(r=>r.status==401?(showLogin(),Promise.reject('login')):r.ok?r.json():Promise.reject(r.status));
 const hm=t=>new Date(t*1000).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Berlin'});
 const esc=s=>(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const $=id=>document.getElementById(id);
+function showLogin(){$('tabs').innerHTML='';$('bar').innerHTML='';
+ $('v').innerHTML=`<div class="card" style="max-width:340px;margin:40px auto"><div class="n">hAI.EPG – Anmeldung</div><form onsubmit="return login(event)"><input id="pw" type="password" autocomplete="current-password" placeholder="Passwort" style="width:100%;box-sizing:border-box;margin:10px 0" autofocus><button style="width:100%">Anmelden</button></form><div id="le" class="m" style="margin-top:8px"></div></div>`}
+async function login(ev){ev.preventDefault();const r=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('pw').value})});
+ if(r.ok)go();else $('le').textContent=r.status==429?'Zu viele Versuche, bitte kurz warten.':'Passwort falsch.';return false}
+async function logout(){await fetch('/logout',{method:'POST'});showLogin()}
 function tabs(){$('tabs').innerHTML=[['prog','Programm'],['ch','Sender'],['fav','Favoriten'],['st','Quellen']]
- .map(([k,l])=>`<button class="${tab==k?'on':''}" onclick="tab='${k}';go()">${l}</button>`).join('')}
-async function go(){tabs();$('bar').innerHTML='';try{await({prog,ch,fav,st}[tab])()}catch(e){$('v').innerHTML='Fehler: '+e}}
+ .map(([k,l])=>`<button class="${tab==k?'on':''}" onclick="tab='${k}';go()">${l}</button>`).join('')+(LR?'<button style="margin-left:auto" onclick="logout()">Abmelden</button>':'')}
+async function go(){tabs();$('bar').innerHTML='';try{await({prog,ch,fav,st}[tab])()}catch(e){if(e!=='login')$('v').innerHTML='Fehler: '+e}}
 function card(i){const c=i.current,n=i.next;return `<div class="card"><div class="n">${esc(i.name)}</div>`+
  (c?`<div>${hm(c.start)}–${hm(c.stop)} · ${esc(c.title)}${c.sub?' – '+esc(c.sub):''}</div><div class="d">${esc((c.desc||'').slice(0,260))}</div><button class="sm" data-t="${esc(c.title)}" onclick="inf(this)">Info</button><div></div>`:'<div class="m">Keine Daten</div>')+
  (n?`<div class="m">Danach ${hm(n.start)} · ${esc(n.title)}</div>`:'')+`</div>`}
@@ -42,5 +45,5 @@ async function fav(){const d=await api('/api/favorites');
 async function mv(k,d){await api(`/api/favorites/${k}/move?delta=${d}`,{method:'POST'});go()}
 async function st(){const d=await api('/api/sources');$('bar').innerHTML='<button onclick="api(\'/api/refresh\',{method:\'POST\'}).then(()=>setTimeout(go,4000))">Jetzt aktualisieren</button>';
  $('v').innerHTML=d.map((x,n)=>{const s=x.status;return `<div class="card"><div class="n">${n+1}. ${esc(x.name)}</div><div class="m">${esc(x.host)}</div>`+(!s?'<div>Noch kein Import</div>':s.error?`<div>❌ ${esc(s.error)}</div>`:`<div>${s.channels} Sender · ${s.programmes} Sendungen</div><div class="m">${hm(s.first)}–${hm(s.last)} · Stand ${new Date(s.ts*1000).toLocaleString('de-DE')}</div>`)+`</div>`}).join('')||'Keine Quellen.'}
-go();
+fetch('/api/session').then(r=>r.json()).then(s=>{LR=s.login_required;s.auth?go():showLogin()});
 </script></body></html>

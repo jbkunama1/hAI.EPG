@@ -1,8 +1,8 @@
-import asyncio, logging, threading
+import asyncio, hashlib, hmac, logging, threading, time
 from contextlib import asynccontextmanager
 from datetime import datetime
-from fastapi import FastAPI, Depends, HTTPException, Header, Query
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Depends, HTTPException, Header, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from urllib.parse import urlparse
 from . import config, db, epg, info
@@ -34,9 +34,51 @@ async def lifespan(app):
 
 app = FastAPI(title="hAI.EPG", lifespan=lifespan)
 
-def auth(authorization: str = Header(default=""), token: str = Query(default="")):
-    if config.WEB_TOKEN and config.WEB_TOKEN not in (authorization.removeprefix("Bearer ").strip(), token):
-        raise HTTPException(401, "Token fehlt oder falsch")
+COOKIE, SESSION_DAYS = "hai_session", 30
+
+def _sig(exp): return hmac.new(config.WEB_TOKEN.encode(), str(exp).encode(), hashlib.sha256).hexdigest()
+
+def _valid(v):
+    try:
+        exp, sig = v.split(".")
+        return int(exp) > time.time() and hmac.compare_digest(sig, _sig(int(exp)))
+    except Exception: return False
+
+def auth(request: Request, authorization: str = Header(default="")):
+    if not config.WEB_TOKEN: return
+    b = authorization.removeprefix("Bearer ").strip()
+    if (b and hmac.compare_digest(b.encode(), config.WEB_TOKEN.encode())) or _valid(request.cookies.get(COOKIE, "")): return
+    raise HTTPException(401, "Nicht angemeldet")
+
+_fail = {}
+
+@app.post("/login")
+async def login(request: Request):
+    if not config.WEB_TOKEN: return {"ok": True}
+    ip = request.client.host if request.client else "?"
+    n, until = _fail.get(ip, (0, 0))
+    if until > time.time(): raise HTTPException(429, "Zu viele Versuche")
+    try: pw = str((await request.json()).get("password", ""))
+    except Exception: pw = ""
+    if not hmac.compare_digest(pw.encode(), config.WEB_TOKEN.encode()):
+        n += 1; _fail[ip] = (0, time.time() + 60) if n >= 5 else (n, 0)
+        raise HTTPException(401, "Passwort falsch")
+    _fail.pop(ip, None)
+    exp = int(time.time()) + SESSION_DAYS * 86400
+    r = JSONResponse({"ok": True})
+    r.set_cookie(COOKIE, f"{exp}.{_sig(exp)}", max_age=SESSION_DAYS * 86400, httponly=True, samesite="strict",
+                 secure=request.headers.get("x-forwarded-proto", request.url.scheme) == "https")
+    return r
+
+@app.post("/logout")
+def logout():
+    r = JSONResponse({"ok": True}); r.delete_cookie(COOKIE); return r
+
+@app.get("/api/session")
+def session(request: Request, authorization: str = Header(default="")):
+    try: auth(request, authorization); ok = True
+    except HTTPException: ok = False
+    return {"auth": ok, "login_required": bool(config.WEB_TOKEN)}
 
 def ts_param(when: str):
     now = int(datetime.now(epg.TZ).timestamp())
