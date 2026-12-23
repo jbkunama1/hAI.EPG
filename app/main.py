@@ -8,13 +8,15 @@ from urllib.parse import urlparse
 from . import config, db, epg, info
 
 logging.basicConfig(level=logging.INFO)
+for _n in ("httpx", "httpcore"): logging.getLogger(_n).setLevel(logging.WARNING)  # keine URLs mit Bot-Token im Log
 bot_app = None
 
 async def refresher():
     while True:
         db.prune([n for n, _ in config.SOURCES])
         await asyncio.to_thread(epg.refresh_all)
-        await asyncio.sleep(config.REFRESH_HOURS * 3600)
+        failed = any(s["error"] for s in epg.status())
+        await asyncio.sleep(1800 if failed else config.REFRESH_HOURS * 3600)
 
 @asynccontextmanager
 async def lifespan(app):

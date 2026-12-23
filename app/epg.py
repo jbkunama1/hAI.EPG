@@ -54,17 +54,30 @@ def import_xmltv(source: str, prio: int, fileobj) -> dict:
         c.commit()
     return {"channels": len(keys), "programmes": len(rows)}
 
+UA = "Mozilla/5.0 (compatible; hAI.EPG/1.0; +https://github.com/jbkunama1/hAI.EPG)"
+
+def download(url, tries=3):
+    last = None
+    for i in range(tries):
+        try:
+            with httpx.Client(follow_redirects=True, timeout=120, headers={"User-Agent": UA}) as h:
+                return h.get(url).raise_for_status().content
+        except Exception as e:
+            last = e; log.warning("Download-Versuch %d/%d fehlgeschlagen: %s", i + 1, tries, type(e).__name__)
+            if i < tries - 1: time.sleep(5 * (i + 1))
+    raise last
+
 def refresh_all():
     for prio, (name, url) in enumerate(config.SOURCES):
         try:
-            with httpx.Client(follow_redirects=True, timeout=120) as h:
-                data = h.get(url).raise_for_status().content
+            data = download(url)
             f = io.BytesIO(gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data)
             r = import_xmltv(name, prio, f); log.info("Import %s: %s", name, r)
         except Exception as e:
-            log.exception("Import %s fehlgeschlagen", name)
+            err = f"HTTP {e.response.status_code}" if isinstance(e, httpx.HTTPStatusError) else f"{type(e).__name__}: {str(e)[:80]}"
+            log.error("Import %s fehlgeschlagen: %s", name, err)
             db.x("INSERT OR REPLACE INTO imports(source,ts,channels,programmes,first,last,error) "
-                 "VALUES(?,?,0,0,NULL,NULL,?)", (name, int(time.time()), str(e)[:200]))
+                 "VALUES(?,?,0,0,NULL,NULL,?)", (name, int(time.time()), err))
     seed_favorites()
 
 # ---------- Abfragen ----------
