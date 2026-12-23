@@ -1,7 +1,9 @@
 services:
   hai-epg:
-    build: .
-    # image: ghcr.io/jbkunama1/hai.epg:latest   # nach CI-Build
+    image: ghcr.io/jbkunama1/hai.epg:latest   # gebaut von GitHub Actions bei Push auf main
+    pull_policy: always
+    # Alternativ lokal bauen: image-Zeile auskommentieren und build aktivieren
+    # build: .
     container_name: hai-epg
     restart: unless-stopped
     ports: ["8082:8080"]   # extern 8082 -> intern 8080
